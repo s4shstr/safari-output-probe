@@ -1,0 +1,37 @@
+name: Safari simulator audio output
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['index.html', 'probe.mjs', '.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure a loopback audio output
+        run: |
+          brew install sox switchaudio-osx
+          brew install --cask blackhole-2ch
+          # This VM is disposable. Select the output before starting Simulator.
+          for i in {1..20}; do
+            if SwitchAudioSource -a -t output | grep -Fxq 'BlackHole 2ch'; then break; fi
+            sleep 1
+          done
+          SwitchAudioSource -t output -s 'BlackHole 2ch'
+          test "$(SwitchAudioSource -c -t output)" = 'BlackHole 2ch'
+      - name: Run the synthetic Safari probe
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .key as $runtime | .value[] | select(.name | startswith("iPhone")) | {udid, v: ($runtime | split("iOS-")[1] | split("-") | map(tonumber))}] | sort_by(.v) | last.udid // empty')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          sudo safaridriver --enable
+          safaridriver -p 4444 & driver=$!
+          trap 'kill "$driver" || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4444/status >/dev/null && break; sleep 1; done
+          node probe.mjs "$UDID"

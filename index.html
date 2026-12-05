@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Audio output check</title>
+<button id="play">Play: low, high, then both</button><p id="status" role="status">Ready</p>
+<script>
+const play=document.querySelector('#play'), statusText=document.querySelector('#status');
+play.onclick=async()=>{
+  play.disabled=true;
+  let ctx;
+  try {
+    ctx=new AudioContext(); await ctx.resume(); const t=ctx.currentTime+0.1;
+    function tone(f,start){
+      const osc=ctx.createOscillator(), gain=ctx.createGain(), a=t+start;
+      osc.frequency.value=f; gain.gain.setValueAtTime(0,a); gain.gain.linearRampToValueAtTime(0.10,a+0.02);
+      gain.gain.setValueAtTime(0.10,a+1.48); gain.gain.linearRampToValueAtTime(0,a+1.5);
+      osc.connect(gain); gain.connect(ctx.destination);
+      const done=new Promise(resolve=>{osc.onended=()=>{osc.disconnect(); gain.disconnect(); resolve();};});
+      osc.start(a); osc.stop(a+1.5); return done;
+    }
+    statusText.textContent='Playing'; await Promise.all([tone(420,0),tone(830,2),tone(420,4),tone(830,4)]);
+    statusText.textContent='Sequence finished';
+  } catch(e){statusText.textContent='Error: '+e.name;} finally{if(ctx)await ctx.close();play.disabled=false;}
+};
+</script>
